@@ -1,0 +1,41 @@
+name: Import Aster playtest 0.10
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/import-aster-v010.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - name: Verify and commit the playtest export
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          cat > "$work/SHA256SUMS.txt" <<'HASHES'
+          77889eadc0b60fba2f426dd78f7b0199c1ab3c7ac83fa595b728ad988708fba5  index-wasm.gzip.bin
+          be33985bc7160d6bf9646f259cd86b259cd67b02ccb297ee5c44f8ac84327bc8  index.audio.position.worklet.js
+          5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3  index.audio.worklet.js
+          96d4d3e5eabade470eb432922a709ec6b68df3e44332907cb896812fa1e7a679  index.html
+          33c94cb3175f3333b82e2a3be5e8e86f77986f0aa2042b1631f6367a4e5bb6ba  index.js
+          17a0ce93636f7342e410472070e54e09ea939bd1c5bf6ae4d4f0a06ea15cc158  index.pck
+          3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e  index.png
+          HASHES
+          while read -r hash file; do
+            test -n "$hash" && test -n "$file"
+            curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 --max-time 180 "https://aster-ipad-playtest.uuo136430.chatgpt.site/$file" --output "$work/$file"
+          done < "$work/SHA256SUMS.txt"
+          (cd "$work" && sha256sum -c SHA256SUMS.txt)
+          while read -r hash file; do cp "$work/$file" "$file"; done < "$work/SHA256SUMS.txt"
+          cp "$work/SHA256SUMS.txt" SHA256SUMS.txt
+          touch .nojekyll
+          git add -- index* SHA256SUMS.txt .nojekyll
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish Aster web playtest 0.10 assets'
+          git push origin HEAD:main
